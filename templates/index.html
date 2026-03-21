@@ -43,9 +43,17 @@
     </div>
     <div class="metric">
         <div class="lbl">Peak hour (UTC)</div>
-        <div class="num">{{ data.peak_times.index(data.peak_times | max ) }}:00</div>
+        <div class="num">{{ data.peak_times.index(data.peak_times | max) }}:00</div>
         <div class="sub">most posts posted</div>
     </div>
+</div>
+
+<!-- Timezone selector -->
+<div class="tz-row">
+    <label class="tz-label" for="tzSelect">Display times in</label>
+    <select id="tzSelect" class="tz-select">
+        <option value="">UTC (no conversion)</option>
+    </select>
 </div>
 
 <!-- Peak posting times chart -->
@@ -55,7 +63,7 @@
 </div>
 
 <!-- Engagement by hour charts -->
-<p class="section-label">Engagement by hour (UTC)</p>
+<p class="section-label">Engagement by hour</p>
 <div class="legend">
     <span><span class="swatch" style="background: #378ADD"></span>Avg score</span>
     <span><span class="swatch" style="background: #E24B4A"></span>Avg comments</span>
@@ -94,45 +102,152 @@
 {% block scripts %}
 {% if data %}
 <script>
-const HOURS = ['0','1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23'];
+// ─── Data from server ───────────────────────────────────────────────────────
 const peakData    = {{ data.peak_times | tojson }};
 const avgScore    = {{ data.by_hour.avg_score | tojson }};
 const avgComments = {{ data.by_hour.avg_comments | tojson }};
 
+// ─── Timezone list (IANA names + display names) ──────────────────────────────
+const TIMEZONES = [
+    { tz: 'Pacific/Honolulu',    name: 'Hawaii' },
+    { tz: 'America/Anchorage',   name: 'Alaska' },
+    { tz: 'America/Los_Angeles', name: 'Pacific Time (US)' },
+    { tz: 'America/Denver',      name: 'Mountain Time (US)' },
+    { tz: 'America/Chicago',     name: 'Central Time (US)' },
+    { tz: 'America/New_York',    name: 'Eastern Time (US)' },
+    { tz: 'America/Halifax',     name: 'Atlantic Time (CA)' },
+    { tz: 'America/St_Johns',    name: 'Newfoundland' },
+    { tz: 'America/Sao_Paulo',   name: 'Brasília' },
+    { tz: 'Atlantic/Azores',     name: 'Azores' },
+    { tz: 'Europe/London',       name: 'London' },
+    { tz: 'Europe/Paris',        name: 'Central European' },
+    { tz: 'Europe/Helsinki',     name: 'Eastern European' },
+    { tz: 'Europe/Moscow',       name: 'Moscow' },
+    { tz: 'Asia/Dubai',          name: 'Dubai / Gulf' },
+    { tz: 'Asia/Karachi',        name: 'Pakistan' },
+    { tz: 'Asia/Kolkata',        name: 'India' },
+    { tz: 'Asia/Dhaka',          name: 'Bangladesh' },
+    { tz: 'Asia/Bangkok',        name: 'Indochina' },
+    { tz: 'Asia/Singapore',      name: 'Singapore / Malaysia' },
+    { tz: 'Asia/Tokyo',          name: 'Japan / Korea' },
+    { tz: 'Australia/Adelaide',  name: 'Adelaide' },
+    { tz: 'Australia/Sydney',    name: 'Sydney / Melbourne' },
+    { tz: 'Pacific/Auckland',    name: 'New Zealand' },
+];
+
+// ─── Timezone helpers ─────────────────────────────────────────────────────────
+// Returns offset in minutes (DST-aware) — e.g. India = +330, EST = -300
+function getOffsetMinutes(tz) {
+    const now = new Date();
+    const utc   = new Date(now.toLocaleString('en-US', { timeZone: 'UTC' }));
+    const local = new Date(now.toLocaleString('en-US', { timeZone: tz }));
+    return Math.round((local - utc) / 60000);
+}
+
+// Formats offset minutes as "UTC+5:30", "UTC-8", etc.
+function formatOffset(minutes) {
+    const sign = minutes >= 0 ? '+' : '-';
+    const abs  = Math.abs(minutes);
+    const h    = Math.floor(abs / 60);
+    const m    = abs % 60;
+    return m ? `UTC${sign}${h}:${String(m).padStart(2, '0')}` : `UTC${sign}${h}`;
+}
+
+// Builds x-axis label array.
+// No tz → ['0','1',...,'23']
+// With tz → [['0','7'],['1','8'],...] (UTC row + local row)
+function buildLabels(offsetMinutes) {
+    return Array.from({ length: 24 }, (_, utcH) => {
+        const totalMin = utcH * 60 + offsetMinutes;
+        const localH   = ((Math.floor(totalMin / 60) % 24) + 24) % 24;
+        const localM   = ((totalMin % 60) + 60) % 60;
+        const localStr = localM ? `${localH}:${String(localM).padStart(2, '0')}` : `${localH}`;
+        return [String(utcH), localStr];
+    });
+}
+
+const UTC_LABELS = Array.from({ length: 24 }, (_, i) => String(i));
+
+// ─── Populate timezone dropdown ───────────────────────────────────────────────
+(function populateTzSelect() {
+    const select     = document.getElementById('tzSelect');
+    const browserTz  = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+    // Suggested group (browser timezone)
+    try {
+        const offsetMin  = getOffsetMinutes(browserTz);
+        const offsetStr  = formatOffset(offsetMin);
+        // Find a friendly name if it's in our list, otherwise use the IANA name
+        const match      = TIMEZONES.find(t => t.tz === browserTz);
+        const displayName = match ? match.name : browserTz.replace(/_/g, ' ').split('/').pop();
+
+        const suggestedGroup = document.createElement('optgroup');
+        suggestedGroup.label = 'Suggested';
+        const suggestedOpt   = document.createElement('option');
+        suggestedOpt.value   = browserTz;
+        suggestedOpt.textContent = `${displayName} (${offsetStr})`;
+        suggestedGroup.appendChild(suggestedOpt);
+        select.appendChild(suggestedGroup);
+    } catch (e) { /* browser tz not parseable — skip suggested */ }
+
+    // All timezones group
+    const allGroup = document.createElement('optgroup');
+    allGroup.label = 'All timezones';
+    TIMEZONES.forEach(({ tz, name }) => {
+        try {
+            const offsetMin = getOffsetMinutes(tz);
+            const opt       = document.createElement('option');
+            opt.value       = tz;
+            opt.textContent = `${name} (${formatOffset(offsetMin)})`;
+            allGroup.appendChild(opt);
+        } catch (e) { /* skip unsupported tz */ }
+    });
+    select.appendChild(allGroup);
+})();
+
+// ─── Chart shared config ──────────────────────────────────────────────────────
 const gridColor = 'rgba(128,128,128,0.15)';
 const tickFont  = { size: 11 };
 
-// Peak posting times — bar chart
-new Chart(document.getElementById('peakChart'), {
+function xScaleConfig(titleText) {
+    return {
+        grid: { display: false },
+        ticks: { font: tickFont, autoSkip: false, maxRotation: 0 },
+        title: { display: true, text: titleText, font: tickFont },
+    };
+}
+
+function yScaleConfig(titleText) {
+    return {
+        beginAtZero: true,
+        title: { display: true, text: titleText, font: tickFont },
+        grid: { color: gridColor },
+        ticks: { font: tickFont },
+    };
+}
+
+// ─── Build charts ─────────────────────────────────────────────────────────────
+const peakChart = new Chart(document.getElementById('peakChart'), {
     type: 'bar',
     data: {
-        labels: HOURS,
-        datasets: [{
-            data: peakData,
-            backgroundColor: '#378ADD',
-        }]
+        labels: UTC_LABELS,
+        datasets: [{ data: peakData, backgroundColor: '#378ADD' }]
     },
     options: {
         responsive: true,
         maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: {
-            x: { grid: { display: false }, ticks: { font: tickFont, autoSkip: false } },
-            y: {
-                beginAtZero: true,
-                title: { display: true, text: 'posts', font: tickFont },
-                grid: { color: gridColor },
-                ticks: { font: tickFont }
-            }
+            x: xScaleConfig('Hour (UTC)'),
+            y: yScaleConfig('posts'),
         }
     }
 });
 
-// Engagement by hour — line chart (dual series)
-new Chart(document.getElementById('engagementChart'), {
+const engagementChart = new Chart(document.getElementById('engagementChart'), {
     type: 'line',
     data: {
-        labels: HOURS,
+        labels: UTC_LABELS,
         datasets: [
             {
                 label: 'Avg score',
@@ -159,15 +274,31 @@ new Chart(document.getElementById('engagementChart'), {
         maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: {
-            x: { grid: { display: false }, ticks: { font: tickFont, autoSkip: false } },
-            y: {
-                beginAtZero: true,
-                title: { display: true, text: 'avg', font: tickFont },
-                grid: { color: gridColor },
-                ticks: { font: tickFont }
-            }
+            x: xScaleConfig('Hour (UTC)'),
+            y: yScaleConfig('avg'),
         }
     }
+});
+
+// ─── Timezone change handler ──────────────────────────────────────────────────
+document.getElementById('tzSelect').addEventListener('change', function () {
+    const tz = this.value;
+    let labels, axisTitle;
+
+    if (tz) {
+        const offsetMin = getOffsetMinutes(tz);
+        labels    = buildLabels(offsetMin);
+        axisTitle = 'UTC / Local';
+    } else {
+        labels    = UTC_LABELS;
+        axisTitle = 'Hour (UTC)';
+    }
+
+    [peakChart, engagementChart].forEach(chart => {
+        chart.data.labels = labels;
+        chart.options.scales.x.title.text = axisTitle;
+        chart.update();
+    });
 });
 </script>
 {% endif %}
