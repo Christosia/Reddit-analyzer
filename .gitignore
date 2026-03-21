@@ -67,3 +67,6 @@ flask_session/
 # Internal design & credentials
 design/
 praw.ini
+
+# Claude Code
+.claude/

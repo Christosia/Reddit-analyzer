@@ -5,4 +5,170 @@
 {% block content %}
 <h1>Reddit Analyzer</h1>
 <p class="subtitle">Search a subreddit to see post analytics, peak times, and engagement by flair.</p>
+
+<form method="POST" action="/">
+    <div class="search-row">
+        <span class="search-prefix">r/</span>
+        <input
+            type="text"
+            name="subreddit"
+            class="search-input"
+            placeholder="subreddit name"
+            value="{{ request.form.get('subreddit', '') }}"
+            autocomplete="off"
+            spellcheck="false"
+            required
+        >
+        <button type="submit" class="search-btn">Analyze</button>
+    </div>
+</form>
+
+{% if data %}
+
+{% if data.using_mock %}
+<div class="alert warn">No Reddit credentials found — showing mock data. Add <code>praw.ini</code> to enable live data.</div>
+{% endif %}
+
+<p class="section-label">Overview — r/{{ data.subreddit }}</p>
+<div class="metrics">
+    <div class="metric">
+        <div class="lbl">Posts analyzed</div>
+        <div class="num">{{ data.post_count }}</div>
+        <div class="sub">top / past month</div>
+    </div>
+    <div class="metric">
+        <div class="lbl">Flair categories</div>
+        <div class="num">{{ data.by_flair | length }}</div>
+        <div class="sub">unique tags</div>
+    </div>
+    <div class="metric">
+        <div class="lbl">Peak hour (UTC)</div>
+        <div class="num">{{ data.peak_times.index(data.peak_times | max ) }}:00</div>
+        <div class="sub">most posts posted</div>
+    </div>
+</div>
+
+<!-- Peak posting times chart -->
+<p class="section-label">Peak posting times</p>
+<div class="chart-wrap" style="height: 240px;">
+    <canvas id="peakChart"></canvas>
+</div>
+
+<!-- Engagement by hour charts -->
+<p class="section-label">Engagement by hour (UTC)</p>
+<div class="legend">
+    <span><span class="swatch" style="background: #378ADD"></span>Avg score</span>
+    <span><span class="swatch" style="background: #E24B4A"></span>Avg comments</span>
+</div>
+<div class="chart-wrap" style="height: 240px;">
+    <canvas id="engagementChart"></canvas>
+</div>
+
+<!-- Flair breakdown -->
+<p class="section-label">Engagement by flair</p>
+<div class="card-grid">
+    {% for item in data.by_flair %}
+    <div class="card {% if loop.first %}highlight{% endif %}">
+        <div class="badge">{{ item.flair }}</div>
+        <div style="display:flex; gap:1.5rem; margin-top:0.5rem;">
+            <div>
+                <div class="detail">Avg score</div>
+                <div style="font-size:18px; font-weight:500; color:var(--text);">{{ item.avg_score | int }}</div>
+            </div>
+            <div>
+                <div class="detail">Avg comments</div>
+                <div style="font-size:18px; font-weight:500; color:var(--text);">{{ item.avg_comments | int }}</div>
+            </div>
+            <div>
+                <div class="detail">Posts</div>
+                <div style="font-size:18px; font-weight:500; color:var(--text);">{{ item.post_count }}</div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if data %}
+<script>
+const HOURS = ['0','1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23'];
+const peakData    = {{ data.peak_times | tojson }};
+const avgScore    = {{ data.by_hour.avg_score | tojson }};
+const avgComments = {{ data.by_hour.avg_comments | tojson }};
+
+const gridColor = 'rgba(128,128,128,0.15)';
+const tickFont  = { size: 11 };
+
+// Peak posting times — bar chart
+new Chart(document.getElementById('peakChart'), {
+    type: 'bar',
+    data: {
+        labels: HOURS,
+        datasets: [{
+            data: peakData,
+            backgroundColor: '#378ADD',
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+            x: { grid: { display: false }, ticks: { font: tickFont, autoSkip: false } },
+            y: {
+                beginAtZero: true,
+                title: { display: true, text: 'posts', font: tickFont },
+                grid: { color: gridColor },
+                ticks: { font: tickFont }
+            }
+        }
+    }
+});
+
+// Engagement by hour — line chart (dual series)
+new Chart(document.getElementById('engagementChart'), {
+    type: 'line',
+    data: {
+        labels: HOURS,
+        datasets: [
+            {
+                label: 'Avg score',
+                data: avgScore,
+                borderColor: '#378ADD',
+                backgroundColor: 'transparent',
+                borderWidth: 2,
+                pointRadius: 2,
+                tension: 0.3,
+            },
+            {
+                label: 'Avg comments',
+                data: avgComments,
+                borderColor: '#E24B4A',
+                backgroundColor: 'transparent',
+                borderWidth: 2,
+                pointRadius: 2,
+                tension: 0.3,
+            }
+        ]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+            x: { grid: { display: false }, ticks: { font: tickFont, autoSkip: false } },
+            y: {
+                beginAtZero: true,
+                title: { display: true, text: 'avg', font: tickFont },
+                grid: { color: gridColor },
+                ticks: { font: tickFont }
+            }
+        }
+    }
+});
+</script>
+{% endif %}
 {% endblock %}
