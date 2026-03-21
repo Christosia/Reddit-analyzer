@@ -1,5 +1,7 @@
 from flask import Flask, render_template, request
+
 from reddit.analytics import fetch_posts, peak_posting_times, engagement_by_hour, engagement_by_flair
+from reddit.exceptions import CredentialsError, RedditAnalyzerError
 
 app = Flask(__name__)
 
@@ -19,21 +21,33 @@ MOCK_POSTS = [
 def get_analytics(subreddit_name):
     """
     Return analytics data for a subreddit.
-    Falls back to MOCK_POSTS if credentials are not yet configured.
+
+    Falls back to MOCK_POSTS on CredentialsError (praw.ini not yet set up).
+    Returns an error message in the dict for all other RedditAnalyzerErrors
+    so the template can display it without crashing.
     """
+    using_mock = False
+    error = None
+
     try:
         posts = fetch_posts(subreddit_name, limit=500, time_filter="month")
         if not posts:
             posts = MOCK_POSTS
             using_mock = True
-        else:
-            using_mock = False
-    except Exception:
+
+    except CredentialsError:
         posts = MOCK_POSTS
         using_mock = True
 
+    except RedditAnalyzerError as e:
+        return {
+            "subreddit": subreddit_name,
+            "error": str(e),
+        }
+
     return {
         "subreddit": subreddit_name,
+        "error": error,
         "post_count": len(posts),
         "using_mock": using_mock,
         "peak_times": peak_posting_times(posts),

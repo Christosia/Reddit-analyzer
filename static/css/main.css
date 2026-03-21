@@ -211,6 +211,35 @@ h1 { font-size: 20px; font-weight: 500; margin-bottom: 0.25rem; }
 .legend span { display: flex; align-items: center; gap: 5px; }
 .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 
+/* --- Explainer dropdown --- */
+.explainer {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 0.5rem;
+}
+
+.explainer summary {
+    cursor: pointer;
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.explainer summary::after {
+    content: '▸';
+    font-size: 10px;
+    transition: none;
+}
+
+.explainer[open] summary::after {
+    content: '▾';
+}
+
+.explainer[open] summary {
+    margin-bottom: 0.3rem;
+}
+
 /* --- Footer --- */
 .footer {
     margin-top: 2rem;

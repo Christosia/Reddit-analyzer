@@ -1,13 +1,38 @@
+import configparser
+
 import praw
+import prawcore
 from collections import defaultdict
 from datetime import datetime, timezone
 
+from reddit.exceptions import (
+    BadRequestError,
+    CredentialsError,
+    ForbiddenError,
+    NetworkError,
+    NotFoundError,
+    RateLimitError,
+    RedditAPIError,
+    ServerError,
+    UnauthorizedError,
+)
+
 
 def get_reddit_client():
-    """Initialise a read-only PRAW Reddit instance using praw.ini credentials."""
-    reddit = praw.Reddit("DEFAULT")
-    reddit.read_only = True
-    return reddit
+    """
+    Initialise a read-only PRAW Reddit instance using praw.ini credentials.
+
+    Raises:
+        CredentialsError: If praw.ini is missing, malformed, or has missing fields.
+    """
+    try:
+        reddit = praw.Reddit("DEFAULT")
+        reddit.read_only = True
+        return reddit
+    except praw.exceptions.MissingRequiredAttributeException as e:
+        raise CredentialsError(f"praw.ini is missing required fields: {e}") from e
+    except configparser.Error as e:
+        raise CredentialsError(f"praw.ini is missing or malformed: {e}") from e
 
 
 def fetch_posts(subreddit_name, limit=500, time_filter="month"):
@@ -25,24 +50,75 @@ def fetch_posts(subreddit_name, limit=500, time_filter="month"):
     Returns:
         list of dicts with keys:
             hour, weekday, score, num_comments, flair, upvote_ratio
+
+    Raises:
+        CredentialsError: praw.ini is missing or malformed.
+        BadRequestError: 400 — invalid request format.
+        UnauthorizedError: 401 — invalid or expired credentials.
+        ForbiddenError: 403 — subreddit is private, banned, or quarantined.
+        NotFoundError: 404 — subreddit does not exist.
+        RateLimitError: 429 — API rate limit exceeded.
+        ServerError: 5xx — Reddit server error.
+        NetworkError: No response received (connection failure).
+        RedditAPIError: Any other HTTP error from the Reddit API.
     """
     reddit = get_reddit_client()
     subreddit = reddit.subreddit(subreddit_name)
 
     posts = []
-    for submission in subreddit.top(limit=limit, time_filter=time_filter):
-        if submission.stickied:
-            continue
+    try:
+        for submission in subreddit.top(limit=limit, time_filter=time_filter):
+            if submission.stickied:
+                continue
 
-        dt = datetime.fromtimestamp(submission.created_utc, tz=timezone.utc)
-        posts.append({
-            "hour": dt.hour,
-            "weekday": dt.weekday(),      # 0=Monday … 6=Sunday
-            "score": submission.score,
-            "num_comments": submission.num_comments,
-            "flair": submission.link_flair_text or "No Flair",
-            "upvote_ratio": submission.upvote_ratio,
-        })
+            dt = datetime.fromtimestamp(submission.created_utc, tz=timezone.utc)
+            posts.append({
+                "hour": dt.hour,
+                "weekday": dt.weekday(),      # 0=Monday … 6=Sunday
+                "score": submission.score,
+                "num_comments": submission.num_comments,
+                "flair": submission.link_flair_text or "No Flair",
+                "upvote_ratio": submission.upvote_ratio,
+            })
+
+    except prawcore.exceptions.NotFound:
+        raise NotFoundError() from None
+
+    except prawcore.exceptions.Redirect:
+        # 301/302 — subreddit name is invalid or redirects to login
+        raise NotFoundError() from None
+
+    except prawcore.exceptions.Forbidden:
+        raise ForbiddenError() from None
+
+    except prawcore.exceptions.BadRequest:
+        raise BadRequestError() from None
+
+    except prawcore.exceptions.TooManyRequests as e:
+        raise RateLimitError(retry_after=e.retry_after) from e
+
+    except prawcore.exceptions.ServerError as e:
+        status_code = e.response.status_code if e.response is not None else 500
+        raise ServerError(status_code=status_code) from e
+
+    except prawcore.exceptions.OAuthException:
+        raise UnauthorizedError() from None
+
+    except prawcore.exceptions.ResponseException as e:
+        # Catch-all for any other HTTP response error not handled above
+        status_code = e.response.status_code if e.response is not None else None
+        raise RedditAPIError(
+            f"Reddit API returned an unexpected HTTP {status_code} response.",
+            status_code=status_code,
+        ) from e
+
+    except prawcore.exceptions.RequestException as e:
+        raise NetworkError(
+            f"Network error connecting to Reddit: {e}"
+        ) from e
+
+    except praw.exceptions.RedditAPIException as e:
+        raise RedditAPIError(f"Reddit API error: {e}") from e
 
     return posts
 

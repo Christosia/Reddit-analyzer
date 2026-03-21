@@ -25,6 +25,10 @@
 
 {% if data %}
 
+{% if data.error %}
+<div class="alert warn">{{ data.error }}</div>
+{% else %}
+
 {% if data.using_mock %}
 <div class="alert warn">No Reddit credentials found — showing mock data. Add <code>praw.ini</code> to enable live data.</div>
 {% endif %}
@@ -71,6 +75,10 @@
 <div class="chart-wrap" style="height: 240px;">
     <canvas id="engagementChart"></canvas>
 </div>
+<details class="explainer">
+    <summary>Score?</summary>
+    Score is Reddit's net upvote count (upvotes minus downvotes). It reflects how well a post was received, not how many people saw it.
+</details>
 
 <!-- Flair breakdown -->
 <p class="section-label">Engagement by flair</p>
@@ -96,11 +104,12 @@
     {% endfor %}
 </div>
 
-{% endif %}
+{% endif %}{# end if data.error #}
+{% endif %}{# end if data #}
 {% endblock %}
 
 {% block scripts %}
-{% if data %}
+{% if data and not data.error %}
 <script>
 // ─── Data from server ───────────────────────────────────────────────────────
 const peakData    = {{ data.peak_times | tojson }};
