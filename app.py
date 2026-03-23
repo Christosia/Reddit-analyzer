@@ -1,6 +1,6 @@
 from flask import Flask, render_template, request
 
-from reddit.analytics import fetch_posts, peak_posting_times, engagement_by_hour, engagement_by_flair
+from reddit.analytics import fetch_posts, posts_by_weekday, peak_posting_times, engagement_by_hour, engagement_by_flair
 from reddit.exceptions import CredentialsError, RedditAnalyzerError
 
 app = Flask(__name__)
@@ -50,6 +50,7 @@ def get_analytics(subreddit_name):
         "error": error,
         "post_count": len(posts),
         "using_mock": using_mock,
+        "by_weekday": posts_by_weekday(posts),
         "peak_times": peak_posting_times(posts),
         "by_hour": engagement_by_hour(posts),
         "by_flair": engagement_by_flair(posts),

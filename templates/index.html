@@ -52,6 +52,12 @@
     </div>
 </div>
 
+<!-- Day-of-week chart -->
+<p class="section-label">Posts by day of week</p>
+<div class="chart-wrap" style="height: 240px;">
+    <canvas id="weekdayChart"></canvas>
+</div>
+
 <!-- Timezone selector -->
 <div class="tz-row">
     <label class="tz-label" for="tzSelect">Display times in</label>
@@ -112,6 +118,7 @@
 {% if data and not data.error %}
 <script>
 // ─── Data from server ───────────────────────────────────────────────────────
+const weekdayData = {{ data.by_weekday | tojson }};
 const peakData    = {{ data.peak_times | tojson }};
 const avgScore    = {{ data.by_hour.avg_score | tojson }};
 const avgComments = {{ data.by_hour.avg_comments | tojson }};
@@ -236,6 +243,25 @@ function yScaleConfig(titleText) {
 }
 
 // ─── Build charts ─────────────────────────────────────────────────────────────
+const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const weekdayChart = new Chart(document.getElementById('weekdayChart'), {
+    type: 'bar',
+    data: {
+        labels: WEEKDAY_LABELS,
+        datasets: [{ data: weekdayData, backgroundColor: '#378ADD' }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+            x: xScaleConfig('Day of week'),
+            y: yScaleConfig('posts'),
+        }
+    }
+});
+
 const peakChart = new Chart(document.getElementById('peakChart'), {
     type: 'bar',
     data: {

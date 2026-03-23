@@ -123,6 +123,22 @@ def fetch_posts(subreddit_name, limit=500, time_filter="month"):
     return posts
 
 
+def posts_by_weekday(posts):
+    """
+    Count posts by day of week (UTC).
+
+    Args:
+        posts: list of dicts from fetch_posts()
+
+    Returns:
+        list of 7 ints — post count for each weekday (index 0 = Monday, 6 = Sunday)
+    """
+    counts = [0] * 7
+    for post in posts:
+        counts[post["weekday"]] += 1
+    return counts
+
+
 def peak_posting_times(posts):
     """
     Count posts by hour of day (UTC).
